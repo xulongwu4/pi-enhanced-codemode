@@ -1,12 +1,14 @@
 # pi-enhanced-codemode
 
 Enhance Pi's built-in codemode without replacing it. Scripts reject incomplete
-reads and warn about truncated tool inputs. Compact rendering and routing
-enforcement are independent options, both off by default.
+reads and warn about truncated tool inputs. Selective catalog formatting,
+compact rendering and routing enforcement are independent and off by default.
 
 ## Try it
 
-Install the package with codemode enabled:
+Enable codemode and install the package. Pi installs its renderer dependency
+for Git packages. For a local checkout, run `bun install --frozen-lockfile`
+in the package directory before loading it, even if formatting is off.
 
 ```sh
 pi install git:github.com/xulongwu4/pi-enhanced-codemode
@@ -27,9 +29,9 @@ include `read`, `read_text` and `read_page` as well as `codemode`.
 
 ## Optional features
 
-Set either or both options in Pi's `settings.json` and reload. Remove the
-corresponding standalone extensions (`codemode-only-guard.ts` and
-`codemode-compact.ts`) before enabling them.
+Set the options you want in Pi's `settings.json` and reload. Disable any
+corresponding standalone extensions (`codemode-only-guard.ts`,
+`codemode-compact.ts` or `codemode-catalog.ts`) first.
 
 ```json
 {
@@ -42,6 +44,59 @@ corresponding standalone extensions (`codemode-only-guard.ts` and
 
 Starting with v0.4.0, rename the `pi-enhanced-codemode` or `pi-codemode-guard`
 settings key to `enhancedCodemode`. Pi's package source stays the same.
+
+### Selective tool catalog (Pi 1.10)
+
+In codemode `only`, Pi includes full declarations for direct tools even when
+`inlineBudget` is zero. Set `enhancedCodemode.catalog` to `{}` to show a name,
+snippet and guidelines instead. Omit the setting to keep Pi's native catalog.
+
+```json
+{
+  "codemode": { "mode": "only" },
+  "enhancedCodemode": {
+    "catalog": {
+      "mode": "snippet",
+      "includeGuidelines": true,
+      "tools": {
+        "read": { "mode": "native" },
+        "bash": { "mode": "description" },
+        "write": { "includeSchema": "args" },
+        "grep": { "includeSchema": true },
+        "replace": { "includeSchema": true, "argDescriptions": true }
+      }
+    }
+  }
+}
+```
+
+Set defaults under `catalog` and override individual fields under `tools.<name>`.
+Use the registered tool name as the key. When it differs, the callable
+JavaScript identifier appears first: `my_tool` (`my-tool`). Unknown options
+or invalid values keep the affected tool native. Invalid defaults keep the
+whole catalog native.
+
+| Option | Values |
+| --- | --- |
+| `mode` | `"snippet"` (default) uses Pi's snippet or the first sentence. `"description"` uses the full description. `"native"` keeps the original declaration. `"deferred"` omits the entry. The last two ignore other formatting options. |
+| `includeSchema` | `false` (default), `"args"` for compact arguments, `true` for compact arguments and available return fields, or `"full"` for Pi's TypeScript signature. |
+| `argDescriptions` | Set to `true` for top-level argument comments in compact schemas. |
+| `includeGuidelines` | Defaults to `true`. Disabling it can remove the only copy of a tool's usage rules. |
+| `maxChars` | Cap description text, including the ellipsis. Use `0` for no prose or `null` for no cap (default). Names, schemas and rules are not capped. |
+
+Formatting changes only outgoing structured prompt sections, not permissions,
+routing, or the stored session. Even omitted tools remain discoverable through
+`await api(name)` or `await api({ query: "..." })`. Namespaces and non-direct
+tools stay native. Pi 1.8 has no structured codemode section and is unaffected.
+
+The `deferred` mode omits the entire entry, including guidelines, even if
+`includeGuidelines` is true. It does not change Pi's tool exposure.
+
+The extension matches each declaration against Pi 1.10's renderer. It leaves
+unrecognized or ambiguous declarations alone. A forced flat system prompt takes
+precedence and bypasses formatting. Warnings appear once per distinct problem
+per session in the UI or on stderr when headless. Formatted sections are reused
+across tool changes and rebuilt after a settings change, reload or resume.
 
 ### Compact rendering
 
@@ -107,7 +162,7 @@ If a non-read tool reports truncated input, the guard lists it once in a warning
 
 ## Development
 
-Run `bun install --frozen-lockfile` and `bun test`. The tests use a scripted
-model and do not require provider credentials. Tested with Pi 1.8.0 and 1.10.0,
-including Hashline 7.2.1. See [follow-ups](CODEMODE-FOLLOWUPS.md) for upstream
-metadata gaps and compatibility checks.
+Run `bun install --frozen-lockfile` and `bun test`. The default SDK is Pi 1.10.0
+so the structured catalog integration test runs. The tests use a scripted
+model and do not require provider credentials. See [follow-ups](CODEMODE-FOLLOWUPS.md)
+for compatibility checks, including Pi 1.8.0 and Hashline 7.2.1.

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
-import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, type ExtensionAPI, isBashToolResult, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, type ExtensionAPI, isBashToolResult, ModelRuntime, SessionManager, SettingsManager, VERSION } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import extension from "../src/extension.ts";
 
@@ -11,7 +11,7 @@ const textOf = (message: any): string => (typeof message.content === "string" ? 
 const results = (messages: any[]) => messages.filter((m) => m.role === "toolResult").map(textOf);
 const rows = (lines: number) => Array.from({ length: lines }, (_, i) => "big line " + i + " " + "x".repeat(60)).join("\n");
 
-type Options = { block?: boolean; compact?: boolean; mode?: "on" | "only"; sdkMode?: "on" | "only"; forced?: boolean; guardFirst?: boolean };
+type Options = { block?: boolean; compact?: boolean; mode?: "on" | "only"; sdkMode?: "on" | "only"; forced?: boolean; guardFirst?: boolean; catalog?: object };
 
 async function start(options: Options = {}) {
 	const prompts: string[] = [];
@@ -64,8 +64,8 @@ async function start(options: Options = {}) {
 		sessionManager: sm,
 		settingsManager: SettingsManager.inMemory({
 			compaction: { enabled: false }, retry: { enabled: false }, codemode: { mode: options.mode ?? "only" },
-			...(options.block === undefined && options.compact === undefined ? {} : {
-				enhancedCodemode: { blockHiddenDirectCalls: options.block, compactRendering: options.compact },
+			...(options.block === undefined && options.compact === undefined && options.catalog === undefined ? {} : {
+				enhancedCodemode: { blockHiddenDirectCalls: options.block, compactRendering: options.compact, catalog: options.catalog },
 			}),
 		}),
 	});
@@ -80,6 +80,59 @@ async function start(options: Options = {}) {
 }
 
 describe("in a pi agent session", () => {
+	test.skipIf(VERSION.startsWith("1.8."))("selective catalog follows the SDK loadout without changing discovery or history", async () => {
+		const { dir, session, faux, call } = await start({ guardFirst: true, catalog: { tools: { bash: { mode: "native" } } } });
+		try {
+			const sections: string[][] = [];
+			const capture = (ctx: any) => {
+				sections.push(ctx.messages.flatMap((m: any) => m.role === "system" && m.sections?.codemode ? [m.sections.codemode] : []));
+				return fauxAssistantMessage("done");
+			};
+			faux.setResponses([capture, capture, capture, call("codemode", { code: 'return (await api("read")).includes("path")' }), capture]);
+			await session.bindExtensions({});
+			await session.prompt("initial");
+			const names = session.getActiveToolNames();
+			session.setActiveToolsByName(names.filter(name => name !== "read"));
+			await session.prompt("removed");
+			session.setActiveToolsByName(names);
+			await session.prompt("restored");
+			await session.prompt("discover");
+			expect(sections).toHaveLength(4);
+			const [first] = sections[0];
+			const stored = session.messages.flatMap(m => m.role === "system" && m.sections?.codemode ? [m.sections.codemode] : []);
+			expect(stored[0]).toContain("### `read`");
+			expect(first).toContain("\n- `read`:");
+			expect(first).not.toContain("### `read`");
+			expect(first).toContain("### `bash`");
+			expect(first).toContain("read_page");
+			expect(sections[1][0]).toBe(first);
+			expect(sections[1].at(-1)).not.toContain("- `read`:");
+			expect(sections[2].at(-1)).toBe(first);
+			expect(sections[3]).toEqual(sections[2]);
+			expect(results(session.messages)).toContainEqual(expect.stringContaining("true"));
+		} finally {
+			session.dispose();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("a forced system prompt stays intact with catalog formatting enabled", async () => {
+		const { dir, session, faux } = await start({ forced: true, catalog: {} });
+		try {
+			let head: any;
+			faux.setResponses([(ctx: any) => {
+				head = ctx.messages[0];
+				return fauxAssistantMessage("done");
+			}]);
+			await session.bindExtensions({});
+			await session.prompt("forced");
+			expect(head.content).toBe("Custom prompt");
+			expect(head.sections?.codemode).toBeUndefined();
+		} finally {
+			session.dispose();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 	for (const [name, options, blocked] of [
 		["default leaves hidden calls alone", {}, false],
 		["opt-in blocks hidden calls", { block: true }, true],

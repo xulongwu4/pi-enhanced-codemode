@@ -61,9 +61,17 @@ for stale-reference checks and follow each successful read's `nextOffset`.
 
 ## Verification
 
-Run `bun test` from the repository root. The focused suites are
-[`test/extension.test.ts`](test/extension.test.ts) and
-[`test/transport.test.ts`](test/transport.test.ts). For upstream changes,
+Run `bun test` from the repository root. The focused suites cover
+[reads](test/extension.test.ts), [SDK sessions](test/transport.test.ts),
+[catalog formatting](test/catalog.test.ts) and [schemas](test/schema.test.ts).
+When upgrading Pi, check the installed SDK against the pinned
+`@earendil-works/pi-codemode` renderer. Verify that the SDK test still
+shortens `read` while keeping `bash` native. Update the pin and fixtures if
+the declaration format changed. To check Pi 1.8 compatibility, use a separate
+copy with the three Pi dev dependencies set to 1.8.0 and the renderer unchanged.
+Only the structured catalog integration test should skip.
+
+For upstream changes,
 also run the upstream suite and verify the actual tool in an isolated Pi
 codemode session with the guard enabled. Do not load the standalone
 `read-guard.ts` in that session: it rejects the helpers' intermediate pages.
