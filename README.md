@@ -2,7 +2,8 @@
 
 A Pi extension that rejects incomplete `read` results inside codemode scripts.
 For other tools it warns the model when a script received truncated input.
-It does not manage session history, fold context or change direct model reads.
+By default it leaves direct calls alone. You can also opt in to blocking
+direct calls to tools Pi hides from the model.
 
 ## Try it
 
@@ -24,9 +25,33 @@ include `read`, `read_text` and `read_page` as well as `codemode`.
 | `await tools.read_text({ path })` | Complete reader text or an exception. The limit is 1 MiB of UTF-8 text or 128 pages, whichever comes first. |
 | `await tools.read_page({ path, offset?, limit? })` | One page as `{ text, nextOffset }`. The line offset starts at 1. The optional limit is a maximum number of lines. |
 
+## Optional routing guard
+
+To require the model to use codemode for hidden tools, add this to Pi's
+`settings.json` and reload. Disable any standalone `codemode-only-guard.ts`
+when enabling this option. No custom catalog extension is required.
+
+```json
+{
+  "pi-codemode-guard": {
+    "blockHiddenDirectCalls": true
+  }
+}
+```
+
+When codemode is active, the guard uses Pi's hidden tool list at the start
+of each run, not the configured mode. This respects SDK mode overrides.
+If Pi hides tools, the guard adds a routing instruction and rejects direct
+calls to those tools with a retry hint. Nested calls and model-only tools
+still work. This is a routing aid, not a permissions boundary.
+
+If the active tool selection differs when the guard checks a hidden call,
+it allows the call and stops blocking until the next run. Changes to hidden
+declarations alone after the snapshot may not be reflected until then.
+
 ## Reading files in codemode
 
-`await tools.read(...)` throws if Pi or Hashline reports that the read hit its size limit or skipped a long line. A requested range that fits still works. Direct model reads do not change.
+`await tools.read(...)` throws if Pi or Hashline reports that the read hit its size limit or skipped a long line. A requested range that fits still works. The read checks apply only inside codemode.
 
 Pi's built-in `read` can append a pagination notice even when the requested range fits. Use `read_page` for text without the notice. A plain Hashline read can warn about a long line beyond the current page, so a truncated page reports `[READ_INCOMPLETE]` first.
 

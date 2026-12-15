@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionToolContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { registerRouting } from "./routing.ts";
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_PAGES = 128;
@@ -181,6 +182,7 @@ function registerReads(pi: ExtensionAPI) {
 }
 
 export default function (pi: ExtensionAPI) {
+	registerRouting(pi);
 	registerReads(pi);
 	const scripts = new Map<string, Set<string>>();
 	pi.on("turn_start", () => scripts.clear());

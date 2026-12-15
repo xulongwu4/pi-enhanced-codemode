@@ -1,7 +1,7 @@
 {
 	"name": "pi-codemode-guard",
-	"version": "0.1.0",
-	"description": "Reject incomplete reads and warn about truncated tool inputs in Pi codemode scripts",
+	"version": "0.2.0",
+	"description": "Reject incomplete reads, warn about truncated inputs and optionally enforce Pi codemode routing",
 	"license": "MIT",
 	"type": "module",
 	"keywords": [

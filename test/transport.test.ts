@@ -3,14 +3,20 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
-import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, isBashToolResult, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, type ExtensionAPI, isBashToolResult, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import extension from "../src/extension.ts";
 
 const textOf = (message: any): string => (typeof message.content === "string" ? message.content : message.content.map((b: any) => b.text ?? "").join("\n"));
 const results = (messages: any[]) => messages.filter((m) => m.role === "toolResult").map(textOf);
 const rows = (lines: number) => Array.from({ length: lines }, (_, i) => "big line " + i + " " + "x".repeat(60)).join("\n");
 
-async function start() {
+type Options = { block?: boolean; mode?: "on" | "only"; sdkMode?: "on" | "only"; forced?: boolean; guardFirst?: boolean };
+
+async function start(options: Options = {}) {
+	const prompts: string[] = [];
+	let api: ExtensionAPI;
+	const codemode = createCodemodeExtension({ mode: options.sdkMode });
 	const dir = mkdtempSync(join(tmpdir(), "codemode-guard-test-"));
 	const bashFiles: string[] = [];
 	const faux = fauxProvider();
@@ -25,9 +31,20 @@ async function start() {
 		noThemes: true,
 		noContextFiles: true,
 		extensionFactories: [
-			createCodemodeExtension(),
-			extension,
 			(pi) => {
+				if (options.forced) pi.on("before_agent_start", ({ systemPromptOptions }) => {
+					systemPromptOptions.forceSystemPrompt = "Custom prompt";
+				});
+			},
+			...(options.guardFirst ? [extension, codemode] : [codemode, extension]),
+			(pi) => {
+				api = pi;
+				pi.registerTool({
+					name: "model_tool", label: "Model", description: "Model only", exposure: "model-only",
+					parameters: Type.Object({}),
+					async execute() { return { content: [{ type: "text", text: "model succeeded" }], details: {} }; },
+				});
+				pi.on("before_agent_start", (event) => { prompts.push(event.systemPrompt); });
 				pi.on("tool_result", (event) => {
 					if (isBashToolResult(event) && event.details?.fullOutputPath) bashFiles.push(event.details.fullOutputPath);
 				});
@@ -43,9 +60,12 @@ async function start() {
 		thinkingLevel: "off",
 		modelRuntime,
 		resourceLoader,
-		tools: ["read", "bash", "codemode", "read_text", "read_page"],
+		tools: ["read", "bash", "codemode", "read_text", "read_page", "model_tool"],
 		sessionManager: sm,
-		settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false }, codemode: { mode: "only" } }),
+		settingsManager: SettingsManager.inMemory({
+			compaction: { enabled: false }, retry: { enabled: false }, codemode: { mode: options.mode ?? "only" },
+			...(options.block === undefined ? {} : { "pi-codemode-guard": { blockHiddenDirectCalls: options.block } }),
+		}),
 	});
 	/** Tool results of each request after the first, as the provider received them. */
 	const seen: string[][] = [];
@@ -54,10 +74,68 @@ async function start() {
 		return answer();
 	};
 	const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
-	return { dir, bashFiles, faux, session, seen, after, call };
+	return { dir, bashFiles, faux, session, seen, after, call, prompts, api: api! };
 }
 
 describe("in a pi agent session", () => {
+	for (const [name, options, blocked] of [
+		["default leaves hidden calls alone", {}, false],
+		["opt-in blocks hidden calls", { block: true }, true],
+		["opt-in works before the codemode extension", { block: true, guardFirst: true }, true],
+		["SDK can expose a tool hidden by settings", { block: true, sdkMode: "on" }, false],
+		["SDK can hide a tool despite settings", { block: true, mode: "on", sdkMode: "only", forced: true }, true],
+	] as const) {
+		test(name, async () => {
+			const { dir, faux, session, seen, after, call, prompts } = await start(options);
+			try {
+				writeFileSync(join(dir, "note"), "read succeeded");
+				faux.setResponses([
+					call("read", { path: "note" }),
+					call("codemode", { code: 'return await tools.read({ path: "note" })' }),
+					call("model_tool", {}),
+					after(() => fauxAssistantMessage("done")),
+				]);
+				await session.prompt("go");
+				expect(seen[0][0]).toContain(blocked ? 'tools["read"]' : "read succeeded");
+				expect(seen[0][1]).toContain("read succeeded");
+				expect(seen[0][2]).toContain("model succeeded");
+				expect(prompts[0].includes("Call catalog tools inside codemode")).toBe(blocked);
+				if ("forced" in options) expect(prompts[0]).toStartWith("Custom prompt");
+			} finally {
+				session.dispose();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		});
+	}
+
+	for (const removed of ["codemode", "bash"]) {
+		test(`allows direct calls after ${removed} is deactivated mid-run`, async () => {
+			const { dir, faux, session, seen, after, call, prompts, api } = await start({ block: true });
+			try {
+				writeFileSync(join(dir, "note"), "read succeeded");
+				faux.setResponses([
+					call("read", { path: "note" }),
+					after(() => {
+						api.setActiveTools(api.getActiveTools().filter(name => name !== removed));
+						return call("read", { path: "note" });
+					}),
+					after(() => fauxAssistantMessage("done")),
+				]);
+				await session.prompt("go");
+				expect(seen[1][0]).toContain('tools["read"]');
+				expect(seen[1][1]).toContain("read succeeded");
+
+				faux.setResponses([call("read", { path: "note" }), after(() => fauxAssistantMessage("done"))]);
+				await session.prompt("next run");
+				expect(seen[2].at(-1)).toContain(removed === "codemode" ? "read succeeded" : 'tools["read"]');
+				expect(prompts[1].includes("Call catalog tools inside codemode")).toBe(removed !== "codemode");
+			} finally {
+				session.dispose();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		});
+	}
+
 	test("codemode rejects a partial read but lets the helpers retrieve every page", async () => {
 		const { dir, faux, session, seen, after, call } = await start();
 		const source = rows(1500);
