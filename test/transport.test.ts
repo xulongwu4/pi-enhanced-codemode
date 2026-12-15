@@ -60,7 +60,7 @@ async function start(options: Options = {}) {
 		thinkingLevel: "off",
 		modelRuntime,
 		resourceLoader,
-		tools: ["read", "bash", "codemode", "read_text", "read_page", "model_tool"],
+		tools: ["read", "bash", "codemode", "read_text", "read_page", "model_tool", "example_status"],
 		sessionManager: sm,
 		settingsManager: SettingsManager.inMemory({
 			compaction: { enabled: false }, retry: { enabled: false }, codemode: { mode: options.mode ?? "only" },
@@ -110,6 +110,36 @@ describe("in a pi agent session", () => {
 			expect(sections[2].at(-1)).toBe(first);
 			expect(sections[3]).toEqual(sections[2]);
 			expect(results(session.messages)).toContainEqual(expect.stringContaining("true"));
+		} finally {
+			session.dispose();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test.skipIf(VERSION.startsWith("1.8."))("a new namespace is discoverable without repeating direct declarations", async () => {
+		const { dir, session, faux, api, call } = await start({ guardFirst: true, catalog: { splitNamespaces: true } });
+		try {
+			const snapshots: any[][] = [];
+			const capture = (ctx: any) => {
+				snapshots.push(ctx.messages.filter((m: any) => m.role === "system").map((m: any) => m.sections));
+				return fauxAssistantMessage("done");
+			};
+			faux.setResponses([capture, call("codemode", { code: 'return [await api("example"), await tools.example_status({})]' }), capture]);
+			await session.bindExtensions({});
+			await session.prompt("initial");
+			api.registerTool({
+				name: "example_status", label: "Status", description: "Check status.", exposure: "codemode",
+				namespace: { name: "example", description: "Example tools." }, parameters: Type.Object({}),
+				async execute() { return { content: [{ type: "text", text: "status ok" }], details: {} }; },
+			});
+			await session.prompt("discover");
+			expect(snapshots[1][0]).toEqual(snapshots[0][0]);
+			expect(snapshots[1][0].codemode).toContain("### `read`");
+			expect(snapshots[1].at(-1).codemode).toBeUndefined();
+			expect(snapshots[1].at(-1).enhanced_codemode_namespaces).toContain("- example: Example tools.");
+			expect(results(session.messages).join(" ")).toContain("example_status");
+			expect(results(session.messages).join(" ")).toContain("status ok");
+			expect(session.messages.some(m => m.role === "system" && m.sections?.codemode?.includes("- example: Example tools."))).toBe(true);
 		} finally {
 			session.dispose();
 			rmSync(dir, { recursive: true, force: true });

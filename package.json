@@ -1,6 +1,6 @@
 {
 	"name": "pi-enhanced-codemode",
-	"version": "0.5.1",
+	"version": "0.6.0",
 	"description": "Enhance Pi codemode with reliable reads, truncation warnings, selective tool catalogs, compact rendering and routing enforcement",
 	"license": "MIT",
 	"type": "module",

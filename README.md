@@ -87,7 +87,7 @@ whole catalog native.
 Formatting changes only outgoing structured prompt sections, not permissions,
 routing, or the stored session. Even omitted tools remain discoverable through
 `await api(name)` or `await api({ query: "..." })`. Namespaces and non-direct
-tools stay native. Pi 1.8 has no structured codemode section and is unaffected.
+tools keep Pi's wording. Pi 1.8 has no structured codemode section and is unaffected.
 
 The `deferred` mode omits the entire entry, including guidelines, even if
 `includeGuidelines` is true. It does not change Pi's tool exposure.
@@ -97,6 +97,25 @@ unrecognized or ambiguous declarations alone. A forced flat system prompt takes
 precedence and bypasses formatting. Warnings appear once per distinct problem
 per session in the UI or on stderr when headless. Formatted sections are reused
 across tool changes and rebuilt after a settings change, reload or resume.
+
+#### Split namespace updates (experimental)
+
+Set `enhancedCodemode.catalog.splitNamespaces` to `true` to send Pi's one-line
+namespace list in a separate `enhanced_codemode_namespaces` section. The default
+is `false`. This is a catalog setting, not a per-tool option. Adding a catalog
+enables snippet formatting by default. Set `"mode": "native"` alongside
+`"splitNamespaces": true` to keep Pi's full declarations.
+
+With `codemode.inlineBudget: 0`, a server changing from connecting to ready can
+update just the namespace list. Changes to direct tools still update `codemode`.
+Namespace-only catalogs, inline namespace declarations and unrecognized layouts
+stay unsplit. If any namespace name contains characters other than ASCII letters,
+digits, underscores, dots or hyphens, the whole list stays in `codemode`.
+
+Earlier messages keep their projected sections. Changing this setting mid-session
+can invalidate the provider's prompt cache. If namespaces first appear mid-session,
+providers that combine system messages may place the new section last instead of
+after `codemode`. This change in order may also affect prompt caching.
 
 ### Compact rendering
 
@@ -163,6 +182,6 @@ If a non-read tool reports truncated input, the guard lists it once in a warning
 ## Development
 
 Run `bun install --frozen-lockfile` and `bun test`. The default SDK is Pi 1.10.0
-so the structured catalog integration test runs. The tests use a scripted
+so the structured catalog integration tests run. The tests use a scripted
 model and do not require provider credentials. See [follow-ups](CODEMODE-FOLLOWUPS.md)
 for compatibility checks, including Pi 1.8.0 and Hashline 7.2.1.

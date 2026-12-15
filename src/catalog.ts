@@ -1,4 +1,4 @@
-import type { BeforeAgentStartEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { BeforeAgentStartEvent, ContextWithSystemEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { renderToolSignature } from "@earendil-works/pi-codemode/declarations";
 import { codemodeSection, type DiscoveryTool } from "@earendil-works/pi-codemode/discovery";
 import { renderFields, renderType } from "./schema.ts";
@@ -10,7 +10,7 @@ type Options = {
 	argDescriptions?: boolean;
 	maxChars?: number | null;
 };
-type Catalog = Options & { tools?: Record<string, Options> };
+type Catalog = Options & { splitNamespaces?: boolean; tools?: Record<string, Options> };
 type Tool = ReturnType<ExtensionAPI["getAllTools"]>[number] & { outputSchema?: unknown };
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 
@@ -27,6 +27,7 @@ function validOptions(value: unknown, global = false): value is Options {
 			case "argDescriptions": return typeof option === "boolean";
 			case "maxChars": return option === null || (typeof option === "number" && Number.isSafeInteger(option) && option >= 0);
 			case "tools": return global && isRecord(option);
+			case "splitNamespaces": return global && typeof option === "boolean";
 			default: return false;
 		}
 	});
@@ -117,6 +118,55 @@ function project(raw: string, tools: Tool[], snippets: Record<string, string>, c
 	return result + raw.slice(offset);
 }
 
+const namespaceKey = "enhanced_codemode_namespaces";
+const namespaceHeader = 'Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:';
+
+function splitCatalog(value: string | null) {
+	const whole = { head: value, tail: null };
+	const end = "\n</codemode>";
+	if (!value?.startsWith("<codemode>\n") || !value.endsWith(end)) return whole;
+	const boundary = "\n" + namespaceHeader + "\n";
+	const at = value.indexOf(boundary);
+	if (at < 0 || at !== value.lastIndexOf(boundary)) return whole;
+	if (!value.slice("<codemode>".length, at).trim()) return whole;
+	// Only Pi's one-line namespace list is safe to move, not inline declarations.
+	const rows = value.slice(at + boundary.length, -end.length);
+	if (!rows.split("\n").every(row => /^- [\w.-]+(?: \(connecting: [^)]+\))?(?:: .+)?$/.test(row))) return whole;
+	return {
+		head: value.slice(0, at) + end,
+		tail: "<" + namespaceKey + ">\n" + namespaceHeader + "\n" + rows + "\n</" + namespaceKey + ">",
+	};
+}
+
+// Replay each request independently. A later fallback clears the old tail without rewriting the prefix.
+function splitNamespaces(messages: ContextWithSystemEvent["messages"]) {
+	let previousHead: string | null | undefined;
+	let previousTail: string | null = null;
+	const result: typeof messages = [];
+	for (const message of messages) {
+		if (message.role !== "system" || !message.sections || !Object.hasOwn(message.sections, "codemode")) {
+			result.push(message);
+			continue;
+		}
+		const sections: Record<string, string | null> = {};
+		for (const [name, value] of Object.entries(message.sections)) {
+			if (name !== "codemode") {
+				sections[name] = value;
+				continue;
+			}
+			const { head, tail } = splitCatalog(value);
+			if (head !== previousHead) sections.codemode = head;
+			if (tail !== previousTail) sections[namespaceKey] = tail;
+			previousHead = head;
+			previousTail = tail;
+		}
+		if (Object.keys(sections).length || message.content.length || message.toolsAdded?.length || message.toolsRemoved?.length) {
+			result.push({ ...message, sections });
+		}
+	}
+	return result;
+}
+
 export function registerCatalog(pi: ExtensionAPI) {
 	let prompt: BeforeAgentStartEvent["systemPromptOptions"] | undefined;
 	let catalog: Catalog | undefined;
@@ -156,7 +206,7 @@ export function registerCatalog(pi: ExtensionAPI) {
 		const config = catalog;
 		const snippets = prompt.toolSnippets;
 		let tools: Tool[] | undefined;
-		return { messages: messages.map(message => {
+		const projected = messages.map(message => {
 			if (message.role !== "system" || !message.sections?.codemode) return message;
 			const raw = message.sections.codemode;
 			// Historical sections must not change when a tool is removed or redefined.
@@ -167,7 +217,8 @@ export function registerCatalog(pi: ExtensionAPI) {
 				cache.set(raw, value);
 			}
 			return value === raw ? message : { ...message, sections: { ...message.sections, codemode: value } };
-		}) };
+		});
+		return { messages: config.splitNamespaces ? splitNamespaces(projected) : projected };
 	});
 
 	pi.on("session_shutdown", () => {

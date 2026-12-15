@@ -69,7 +69,7 @@ When upgrading Pi, check the installed SDK against the pinned
 shortens `read` while keeping `bash` native. Update the pin and fixtures if
 the declaration format changed. To check Pi 1.8 compatibility, use a separate
 copy with the three Pi dev dependencies set to 1.8.0 and the renderer unchanged.
-Only the structured catalog integration test should skip.
+Only the two structured catalog integration tests should skip.
 
 For upstream changes,
 also run the upstream suite and verify the actual tool in an isolated Pi
