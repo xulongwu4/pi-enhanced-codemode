@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionToolContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { registerRouting } from "./routing.ts";
+import registerCompact from "./compact.ts";
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_PAGES = 128;
@@ -183,6 +184,7 @@ function registerReads(pi: ExtensionAPI) {
 
 export default function (pi: ExtensionAPI) {
 	registerRouting(pi);
+	registerCompact(pi);
 	registerReads(pi);
 	const scripts = new Map<string, Set<string>>();
 	pi.on("turn_start", () => scripts.clear());
@@ -202,7 +204,7 @@ export default function (pi: ExtensionAPI) {
 		if (!warnings.size) return;
 
 		// Keep any other extension's trailing metadata last, and preserve the script value.
-		const text = "[codemode-guard: " + [...warnings].join(", ") + " returned truncated input to this script. Check completeness before relying on its result.]";
+		const text = "[pi-enhanced-codemode: " + [...warnings].join(", ") + " returned truncated input to this script. Check completeness before relying on its result.]";
 		return { content: [{ type: "text" as const, text }, ...event.content], structuredContent: event.structuredContent };
 	});
 }

@@ -10,6 +10,7 @@ function harness() {
 	extension({
 		on: (name: string, handler: (event: any) => any) => handlers.set(name, handler),
 		registerTool: (tool: any) => tools.set(tool.name, tool),
+		registerToolRenderer() {},
 	} as unknown as ExtensionAPI);
 	return { tools, emit: (name: string, event: any) => handlers.get(name)?.(event) };
 }

@@ -11,7 +11,7 @@ const textOf = (message: any): string => (typeof message.content === "string" ? 
 const results = (messages: any[]) => messages.filter((m) => m.role === "toolResult").map(textOf);
 const rows = (lines: number) => Array.from({ length: lines }, (_, i) => "big line " + i + " " + "x".repeat(60)).join("\n");
 
-type Options = { block?: boolean; mode?: "on" | "only"; sdkMode?: "on" | "only"; forced?: boolean; guardFirst?: boolean };
+type Options = { block?: boolean; legacyBlock?: boolean; compact?: boolean; mode?: "on" | "only"; sdkMode?: "on" | "only"; forced?: boolean; guardFirst?: boolean };
 
 async function start(options: Options = {}) {
 	const prompts: string[] = [];
@@ -64,7 +64,10 @@ async function start(options: Options = {}) {
 		sessionManager: sm,
 		settingsManager: SettingsManager.inMemory({
 			compaction: { enabled: false }, retry: { enabled: false }, codemode: { mode: options.mode ?? "only" },
-			...(options.block === undefined ? {} : { "pi-codemode-guard": { blockHiddenDirectCalls: options.block } }),
+			...(options.block === undefined && options.compact === undefined ? {} : {
+				"pi-enhanced-codemode": { blockHiddenDirectCalls: options.block, compactRendering: options.compact },
+			}),
+			...(options.legacyBlock === undefined ? {} : { "pi-codemode-guard": { blockHiddenDirectCalls: options.legacyBlock } }),
 		}),
 	});
 	/** Tool results of each request after the first, as the provider received them. */
@@ -81,6 +84,11 @@ describe("in a pi agent session", () => {
 	for (const [name, options, blocked] of [
 		["default leaves hidden calls alone", {}, false],
 		["opt-in blocks hidden calls", { block: true }, true],
+		["legacy settings alone still block hidden calls", { legacyBlock: true }, true],
+		["compact rendering alone does not block calls", { compact: true }, false],
+		["legacy routing works alongside compact rendering", { legacyBlock: true, compact: true }, true],
+		["explicit new routing setting overrides legacy routing", { block: false, legacyBlock: true }, false],
+		["both enhancements work together", { block: true, compact: true }, true],
 		["opt-in works before the codemode extension", { block: true, guardFirst: true }, true],
 		["SDK can expose a tool hidden by settings", { block: true, sdkMode: "on" }, false],
 		["SDK can hide a tool despite settings", { block: true, mode: "on", sdkMode: "only", forced: true }, true],
@@ -88,6 +96,9 @@ describe("in a pi agent session", () => {
 		test(name, async () => {
 			const { dir, faux, session, seen, after, call, prompts } = await start(options);
 			try {
+				const base = { renderCall: () => { throw Error("not rendered"); }, renderResult: () => { throw Error("not rendered"); } };
+				const renderer = session.extensionRunner.resolveToolRenderers("codemode", () => base);
+				expect(renderer?.renderCall !== base.renderCall).toBe("compact" in options && options.compact);
 				writeFileSync(join(dir, "note"), "read succeeded");
 				faux.setResponses([
 					call("read", { path: "note" }),
@@ -176,7 +187,7 @@ describe("in a pi agent session", () => {
 			faux.setResponses([command(1024 * 1024 + 1), after(() => command(60_000)), after(() => fauxAssistantMessage("done"))]);
 			await session.prompt("go");
 			expect(seen[0][0]).toContain("[3,true]");
-			expect(seen[0][0]).toContain("bash returned truncated input");
+			expect(seen[0][0]).toStartWith("[pi-enhanced-codemode: bash returned truncated input");
 			expect(seen[1][1]).toContain("[3,false]");
 			expect(seen[1][1]).not.toContain("returned truncated input");
 		} finally {

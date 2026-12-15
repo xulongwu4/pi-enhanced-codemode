@@ -1,21 +1,21 @@
-# pi-codemode-guard
+# pi-enhanced-codemode
 
-A Pi extension that rejects incomplete `read` results inside codemode scripts.
-For other tools it warns the model when a script received truncated input.
-By default it leaves direct calls alone. You can also opt in to blocking
-direct calls to tools Pi hides from the model.
+Enhance Pi's built-in codemode without replacing it. Scripts reject incomplete
+reads and warn about truncated tool inputs. Compact rendering and routing
+enforcement are independent options, both off by default.
 
 ## Try it
 
-With codemode enabled, load the package for one session:
+Install the package with codemode enabled:
 
 ```sh
-pi -e /absolute/path/to/pi-codemode-guard
+pi install git:github.com/xulongwu4/pi-enhanced-codemode
 ```
 
-Disable the standalone `read-guard.ts` first. It also blocks the intermediate
-pages the helpers need. Do not load two copies of this guard. Pi's built-in
-reader works without Hashline. No context engine is required.
+If upgrading from `pi-codemode-guard`, replace its package source with the
+new one instead of loading both. Disable any standalone `read-guard.ts`:
+it blocks the intermediate pages the helpers need. Pi's built-in reader
+works without Hashline. No context engine is required.
 
 The helpers below are available only inside codemode. If you use a tool allowlist,
 include `read`, `read_text` and `read_page` as well as `codemode`.
@@ -25,19 +25,36 @@ include `read`, `read_text` and `read_page` as well as `codemode`.
 | `await tools.read_text({ path })` | Complete reader text or an exception. The limit is 1 MiB of UTF-8 text or 128 pages, whichever comes first. |
 | `await tools.read_page({ path, offset?, limit? })` | One page as `{ text, nextOffset }`. The line offset starts at 1. The optional limit is a maximum number of lines. |
 
-## Optional routing guard
+## Optional features
 
-To require the model to use codemode for hidden tools, add this to Pi's
-`settings.json` and reload. Disable any standalone `codemode-only-guard.ts`
-when enabling this option. No custom catalog extension is required.
+Set either or both options in Pi's `settings.json` and reload. Remove the
+corresponding standalone extensions (`codemode-only-guard.ts` and
+`codemode-compact.ts`) before enabling them.
 
 ```json
 {
-  "pi-codemode-guard": {
-    "blockHiddenDirectCalls": true
+  "pi-enhanced-codemode": {
+    "blockHiddenDirectCalls": true,
+    "compactRendering": true
   }
 }
 ```
+
+### Compact rendering
+
+Collapsed codemode rows show a script title, up to eight call rows, status,
+timing and an output preview. Repeated calls are grouped. Running and failed
+calls take priority when space is limited. A truncation warning appears on
+its own line. Expand the row (Ctrl+O by default) for Pi's full display.
+Rendering does not shorten the result sent to the model.
+
+The compact view is inspired by `supi-extras` and pi-fabric's title hints.
+
+### Routing guard
+
+The old `pi-codemode-guard.blockHiddenDirectCalls` setting still works.
+An explicit value in `pi-enhanced-codemode` takes precedence, including
+`false`. No custom catalog extension is required.
 
 When codemode is active, the guard uses Pi's hidden tool list at the start
 of each run, not the configured mode. This respects SDK mode overrides.

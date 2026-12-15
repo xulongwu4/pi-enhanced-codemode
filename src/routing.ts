@@ -2,7 +2,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const rule = "Call catalog tools inside codemode scripts, not directly. Call model-only tools directly.";
 
-type Settings = { "pi-codemode-guard"?: { blockHiddenDirectCalls?: boolean } };
+type RoutingSettings = { blockHiddenDirectCalls?: boolean };
+type Settings = { "pi-enhanced-codemode"?: RoutingSettings; "pi-codemode-guard"?: RoutingSettings };
 
 export function registerRouting(pi: ExtensionAPI) {
 	let snapshot: { hidden: Set<string>; active: Set<string> } | undefined;
@@ -10,7 +11,8 @@ export function registerRouting(pi: ExtensionAPI) {
 	pi.on("before_agent_start", ({ systemPromptOptions }) => {
 		snapshot = undefined;
 		const settings = pi.getSettings() as Settings;
-		if (settings["pi-codemode-guard"]?.blockHiddenDirectCalls !== true) return;
+		const block = settings["pi-enhanced-codemode"]?.blockHiddenDirectCalls ?? settings["pi-codemode-guard"]?.blockHiddenDirectCalls;
+		if (block !== true) return;
 
 		// SDK overrides can make the effective declarations differ from codemode.mode.
 		const hidden = new Set(systemPromptOptions.hiddenTools);
