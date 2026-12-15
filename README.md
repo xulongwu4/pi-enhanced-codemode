@@ -33,12 +33,15 @@ corresponding standalone extensions (`codemode-only-guard.ts` and
 
 ```json
 {
-  "pi-enhanced-codemode": {
+  "enhancedCodemode": {
     "blockHiddenDirectCalls": true,
     "compactRendering": true
   }
 }
 ```
+
+Starting with v0.4.0, rename the `pi-enhanced-codemode` or `pi-codemode-guard`
+settings key to `enhancedCodemode`. Pi's package source stays the same.
 
 ### Compact rendering
 
@@ -52,9 +55,7 @@ The compact view is inspired by `supi-extras` and pi-fabric's title hints.
 
 ### Routing guard
 
-The old `pi-codemode-guard.blockHiddenDirectCalls` setting still works.
-An explicit value in `pi-enhanced-codemode` takes precedence, including
-`false`. No custom catalog extension is required.
+No custom catalog extension is required.
 
 When codemode is active, the guard uses Pi's hidden tool list at the start
 of each run, not the configured mode. This respects SDK mode overrides.

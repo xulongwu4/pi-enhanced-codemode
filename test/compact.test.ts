@@ -8,7 +8,7 @@ const strip = (c: { render(w: number): readonly string[] }, w = 120) => c.render
 
 function setup() {
 	let resolver: any;
-	codemodeCompact({ getSettings: () => ({ "pi-enhanced-codemode": { compactRendering: true } }), registerToolRenderer: (r: any) => (resolver = r) } as unknown as ExtensionAPI);
+	codemodeCompact({ getSettings: () => ({ enhancedCodemode: { compactRendering: true } }), registerToolRenderer: (r: any) => (resolver = r) } as unknown as ExtensionAPI);
 	const seen: unknown[] = [];
 	const base: ToolRenderers = {
 		renderCall: (_a, _t, c) => (seen.push(c.lastComponent), new Text("BASE CALL", 0, 0)),

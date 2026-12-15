@@ -170,7 +170,7 @@ export default function registerCompact(pi: ExtensionAPI) {
 	pi.registerToolRenderer((name, next) => {
 		const base = next();
 		if (name !== "codemode" || !base?.renderCall || !base.renderResult) return base;
-		const settings = pi.getSettings() as { "pi-enhanced-codemode"?: { compactRendering?: boolean } };
-		return settings["pi-enhanced-codemode"]?.compactRendering === true ? compactRenderers(base) : base;
+		const settings = pi.getSettings() as { enhancedCodemode?: { compactRendering?: boolean } };
+		return settings.enhancedCodemode?.compactRendering === true ? compactRenderers(base) : base;
 	});
 }
