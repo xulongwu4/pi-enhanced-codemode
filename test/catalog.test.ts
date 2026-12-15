@@ -12,7 +12,7 @@ const native = [
 	"```ts", "declare const tools: { sample(args: {", "  // Input", "  arg: string;", "}): Promise<{ ok: true; value?: string; }>; };", "```", "",
 ].join("\n");
 const section = (body: string) => "<codemode>\n" + body + "\n</codemode>";
-const snippet = "\n- `sample`: Short.\n  - Always check.\n";
+const snippet = "\n### `sample`\nShort.\n- Always check.\n";
 
 function harness(hasUI = true) {
 	const handlers: Record<string, ((event: any, ctx: any) => any)[]> = {};
@@ -50,12 +50,12 @@ describe("selective direct-tool catalog", () => {
 		["off", undefined, native],
 		["native", { mode: "native", includeGuidelines: false }, native],
 		["snippet with guidelines", {}, snippet],
-		["description", { mode: "description", includeGuidelines: false }, "\n- `sample`: Do something. Then stop.\n"],
+		["description", { mode: "description", includeGuidelines: false }, "\n### `sample`\nDo something. Then stop.\n"],
 		["cap and override", { includeGuidelines: false, tools: { sample: { maxChars: 4, includeGuidelines: true } } }, snippet.replace("Short.", "Sho…")],
 		["deferred", { tools: { sample: { mode: "deferred" } } }, ""],
-		["arguments only", { includeGuidelines: false, includeSchema: "args" }, "\n- `sample`: Short.\n  args: { arg: string }\n"],
-		["compact", { includeSchema: true, argDescriptions: true }, "\nreturns: field names (? optional, literals identify variants). Use api(name) for full types.\n\n- `sample`: Short.\n  args: {\n    arg: string; // Input\n  }\n  returns: { ok: true, value? }\n  - Always check.\n"],
-		["native signature", { includeSchema: "full" }, "\n- `sample`: Short.\n  sample(args: {\n    // Input\n    arg: string;\n  }): Promise<{ ok: true; value?: string; }>;\n  - Always check.\n"],
+		["arguments only", { includeGuidelines: false, includeSchema: "args" }, "\n### `sample`\nShort.\nargs: { arg: string }\n"],
+		["compact", { includeSchema: true, argDescriptions: true }, "\nreturns: field names (? optional, literals identify variants). Use api(name) for full types.\n\n### `sample`\nShort.\nargs: {\n  arg: string; // Input\n}\nreturns: { ok: true, value? }\n- Always check.\n"],
+		["native signature", { includeSchema: "full" }, "\n### `sample`\nShort.\nsample(args: {\n  // Input\n  arg: string;\n}): Promise<{ ok: true; value?: string; }>;\n- Always check.\n"],
 	] as const) {
 		test(label, () => {
 			const h = harness();
@@ -69,7 +69,7 @@ describe("selective direct-tool catalog", () => {
 		h.tools[0].name = "my-tool";
 		h.start({ mode: "native", tools: { "my-tool": { mode: "snippet" } } });
 		const block = native.replace("`sample`", "`my_tool` (`my-tool`)").replace("sample(args:", "my_tool(args:");
-		expect(h.render(section(block))).toEqual([section("\n- `my_tool` (`my-tool`): Do something.\n  - Always check.\n")]);
+		expect(h.render(section(block))).toEqual([section("\n### `my_tool` (`my-tool`)\nDo something.\n- Always check.\n")]);
 	});
 
 	test("invalid overrides leave only that declaration native and warn once", () => {
@@ -145,7 +145,7 @@ describe("selective direct-tool catalog", () => {
 		h.start({ tools: { second: { includeGuidelines: false } } });
 		const other = native.replaceAll("sample", "second");
 		const suffix = "\nNamespaces of tools scripts can call:\nmcp__local: Local\n" + native;
-		expect(h.render(section(other + suffix))).toEqual([section("\n- `second`: Do something.\n" + suffix)]);
+		expect(h.render(section(other + suffix))).toEqual([section("\n### `second`\nDo something.\n" + suffix)]);
 	});
 	test("a later forced prompt stays authoritative and warns once", () => {
 		const h = harness();

@@ -100,13 +100,13 @@ describe("in a pi agent session", () => {
 			expect(sections).toHaveLength(4);
 			const [first] = sections[0];
 			const stored = session.messages.flatMap(m => m.role === "system" && m.sections?.codemode ? [m.sections.codemode] : []);
-			expect(stored[0]).toContain("### `read`");
-			expect(first).toContain("\n- `read`:");
-			expect(first).not.toContain("### `read`");
-			expect(first).toContain("### `bash`");
+			expect(stored[0]).toContain("declare const tools: { read(");
+			expect(first).toContain("\n### `read`\n");
+			expect(first).not.toContain("declare const tools: { read(");
+			expect(first).toContain("declare const tools: { bash(");
 			expect(first).toContain("read_page");
 			expect(sections[1][0]).toBe(first);
-			expect(sections[1].at(-1)).not.toContain("- `read`:");
+			expect(sections[1].at(-1)).not.toContain("### `read`");
 			expect(sections[2].at(-1)).toBe(first);
 			expect(sections[3]).toEqual(sections[2]);
 			expect(results(session.messages)).toContainEqual(expect.stringContaining("true"));

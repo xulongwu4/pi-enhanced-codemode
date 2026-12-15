@@ -58,7 +58,8 @@ function entry(tool: Tool, snippet: string | undefined, options: Options) {
 		if (chars.length > cap) text = cap ? chars.slice(0, cap - 1).join("").trimEnd() + "…" : "";
 	}
 	// Pi's heading includes both the callable identifier and the registered name when they differ.
-	const lines = ["- " + heading.slice(4) + (text ? ": " + text : "")];
+	const lines = [heading];
+	if (text) lines.push(text);
 	const fields = options.includeSchema === true && !!outputSchema;
 	if (options.includeSchema === "full") {
 		lines.push(renderToolSignature(decl));
@@ -67,7 +68,7 @@ function entry(tool: Tool, snippet: string | undefined, options: Options) {
 		if (fields) lines.push("returns: " + renderFields(outputSchema));
 	}
 	if (options.includeGuidelines !== false) lines.push(...new Set(rules));
-	return { native, heading, fields, value: "\n" + lines.join("\n").replace(/\n(?=.)/g, "\n  ") + "\n" };
+	return { native, heading, fields, value: "\n" + lines.join("\n") + "\n" };
 }
 
 function project(raw: string, tools: Tool[], snippets: Record<string, string>, catalog: Catalog, warn: (message?: string) => void) {
